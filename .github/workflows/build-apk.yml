@@ -14,7 +14,51 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Descomprimir el proyecto
-        run: unzip -q KaikoroKingdoms_proyecto.zip -d src
+        run: |
+          ZIP=$(find . -name 'KaikoroKingdoms_proyecto*.zip' -not -path './src/*' | head -n 1)
+          if [ -z "$ZIP" ]; then echo "No encuentro KaikoroKingdoms_proyecto.zip en el repositorio"; ls -la; exit 1; fi
+          echo "Usando $ZIP"
+          unzip -q -o "$ZIP" -d src
+          ls src/KaikoroKingdoms/android
+
+      - name: Ajustar la configuración de compilación
+        working-directory: src/KaikoroKingdoms/android
+        run: |
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.kaikoro.kingdoms'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId 'com.kaikoro.kingdoms'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 7
+                  versionName '0.6.1'
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.debug
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
+          }
+          EOF
 
       - name: Java 17
         uses: actions/setup-java@v4
@@ -24,12 +68,20 @@ jobs:
 
       - name: SDK de Android
         uses: android-actions/setup-android@v3
+        with:
+          # sin el paquete obsoleto "tools" (fallaba con la licencia MIPS)
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Compilar la APK
         working-directory: src/KaikoroKingdoms/android
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          gradle --no-daemon --stacktrace assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/KaikoroKingdoms.apk"
 
       - name: Guardar como artefacto
